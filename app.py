@@ -66,20 +66,28 @@ def rate_ok(ip: str) -> bool:
 def human_error(msg: str):
     """Map yt-dlp errors to a short Arabic title + hint."""
     m = msg.lower()
-    if ("sign in to confirm" in m or "not a bot" in m or "too many requests" in m
-            or "http error 429" in m or "confirm you" in m):
+    # YouTube refusing the server itself (bot check / rate limit)
+    if ("sign in to confirm" in m or "not a bot" in m or "http error 429" in m
+            or "too many requests" in m):
         return ("يوتيوب رافض التحميل من السيرفر",
                 "يوتيوب بيمنع التحميل من عناوين الخوادم المجانية. جرّب رابط من تيك توك أو إكس أو فيسبوك أو إنستجرام.")
-    if ("login required" in m or "requires authentication" in m or "log in" in m
-            or "rate-limit" in m or "rate limit" in m or "checkpoint" in m
-            or "cookies" in m or "private" in m or "not available in your" in m):
+    if "not available in your" in m:
+        return ("الفيديو محجوب جغرافيًا",
+                "الفيديو مش متاح من مصر أو من سيرفرات الخدمة.")
+    # Private, members-only, or anything the platform hides behind a login
+    if ("login required" in m or "requires authentication" in m
+            or "logged-in" in m or "logged in" in m or "private" in m
+            or "cookies" in m or "checkpoint" in m
+            or "rate-limit" in m or "rate limit" in m
+            or "empty media response" in m):
         return ("الفيديو خاص أو مش متاح",
                 "مش بنقدر نحمّل الفيديو ده هنا. جرّب فيديو عام بدله.")
     if "unsupported url" in m or "no suitable extractor" in m:
         return ("الرابط مش مدعوم",
                 "المدعوم حاليًا: يوتيوب، تيك توك، إكس (تويتر)، فيسبوك، إنستجرام.")
     if ("video unavailable" in m or "has been removed" in m or "does not exist" in m
-            or "deleted" in m or "404" in m or "no video" in m):
+            or "cannot parse data" in m or "deleted" in m or "404" in m
+            or "no video" in m or "unavailable" in m):
         return ("الفيديو مش متاح",
                 "مش بنقدر نحمّله هنا: يمكن اتحذف، أو اتحجب، أو الرابط مش مظبوط.")
     if "max-filesize" in m or "larger than max" in m or "file is larger" in m:
@@ -89,8 +97,6 @@ def human_error(msg: str):
     if ("timed out" in m or "timeout" in m or "connection" in m or "network" in m
             or "unable to download" in m):
         return ("الاتصال بالمنصة فشل", "المنصة مبتردّش دلوقتي. جرّب تاني بعد شوية.")
-    if "geo" in m or "country" in m:
-        return ("الفيديو محجوب جغرافيًا", "الفيديو مش متاح من مصر أو من سيرفرات الخدمة.")
     return ("مقدرناش نحمّل الفيديو", "جرّب تاني، ولو المشكلة كملت جرّب رابط تاني.")
 
 
