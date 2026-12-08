@@ -8,7 +8,7 @@ import traceback
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, request, jsonify, send_file, abort
+from flask import Flask, request, jsonify, send_file, send_from_directory, abort
 
 APP_DIR = Path(__file__).resolve().parent
 WORK = Path(os.environ.get("VDL_WORKDIR", "/tmp/vdl"))
@@ -356,6 +356,20 @@ def api_file(jid):
     return send_file(path, mimetype="video/mp4", as_attachment=True,
                      download_name=job.get("filename") or "video.mp4",
                      conditional=True)
+
+
+FONTS_DIR = APP_DIR / "fonts"
+
+
+@app.get("/fonts.css")
+def fonts_css():
+    return send_file(APP_DIR / "fonts.css", mimetype="text/css", max_age=86400)
+
+
+@app.get("/fonts/<path:name>")
+def font_file(name):
+    return send_from_directory(FONTS_DIR, name, mimetype="font/woff2",
+                               max_age=31536000)
 
 
 APK_FILE = APP_DIR / "nazzel.apk"

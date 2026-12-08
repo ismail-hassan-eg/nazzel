@@ -9,7 +9,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
-COPY app.py index.html nazzel.apk ./
+COPY app.py index.html fonts.css nazzel.apk ./
+COPY fonts ./fonts
 
 ENV PORT=7860
 EXPOSE 7860
