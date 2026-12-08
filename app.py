@@ -14,10 +14,11 @@ APP_DIR = Path(__file__).resolve().parent
 WORK = Path(os.environ.get("VDL_WORKDIR", "/tmp/vdl"))
 WORK.mkdir(parents=True, exist_ok=True)
 
-MAX_DURATION = 20 * 60          # seconds
+MAX_DURATION = 20 * 60           # seconds
 MAX_FILESIZE = 200 * 1024 * 1024  # bytes
-JOB_TTL = 45 * 60               # seconds
-MAX_JOBS_PER_IP = 12            # per 10 minutes
+JOB_TTL = 45 * 60                # seconds
+MAX_JOBS_PER_IP = 14             # per 10 minutes
+MAX_HEIGHT = 1080
 
 ALLOWED_HOSTS = (
     "youtube.com", "youtu.be", "m.youtube.com", "music.youtube.com",
@@ -81,7 +82,7 @@ def human_error(msg: str):
             or "deleted" in m or "404" in m or "no video" in m):
         return ("الفيديو مش متاح", "يمكن اتحذف، أو اتحجب، أو الرابط مش مظبوط.")
     if "max-filesize" in m or "larger than max" in m or "file is larger" in m:
-        return ("الفيديو كبير أوي", "الحد الأقصى 200 ميجا. جرّب فيديو أقصر.")
+        return ("الفيديو كبير أوي", "الحد الأقصى 200 ميجا. جرّب جودة أقل أو فيديو أقصر.")
     if "duration" in m and "long" in m:
         return ("الفيديو طويل أوي", "الحد الأقصى 20 دقيقة. جرّب فيديو أقصر.")
     if ("timed out" in m or "timeout" in m or "connection" in m or "network" in m
@@ -101,9 +102,37 @@ def clean_name(title: str, fallback: str = "video") -> str:
     return name[:90]
 
 
+def base_opts() -> dict:
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,
+        "socket_timeout": 25,
+        "retries": 3,
+        "fragment_retries": 3,
+        "cachedir": False,
+        "nocheckcertificate": False,
+    }
+    try:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        opts["impersonate"] = ImpersonateTarget.from_str("chrome")
+    except Exception:
+        pass
+    return opts
+
+
+def pick_format(height):
+    h = int(height) if height else MAX_HEIGHT
+    return (f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/"
+            f"b[height<={h}][ext=mp4]/"
+            f"bv*[height<={h}]+ba/"
+            f"b[height<={h}]/b")
+
+
 # ---------------------------------------------------------------- worker
 
-def run_job(job_id: str, url: str):
+def run_job(job_id: str, url: str, height):
     import yt_dlp
     from yt_dlp.utils import DownloadError
 
@@ -131,31 +160,16 @@ def run_job(job_id: str, url: str):
             return "duration: الفيديو أطول من 20 دقيقة"
         return None
 
-    opts = {
+    opts = base_opts()
+    opts.update({
         "outtmpl": str(outdir / "%(id)s.%(ext)s"),
-        "format": ("bv*[height<=1080][ext=mp4]+ba[ext=m4a]/"
-                   "b[ext=mp4]/bv*[height<=1080]+ba/b"),
+        "format": pick_format(height),
         "merge_output_format": "mp4",
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "noprogress": True,
-        "socket_timeout": 25,
-        "retries": 3,
-        "fragment_retries": 3,
-        "concurrent_fragment_downloads": 4,
         "max_filesize": MAX_FILESIZE,
         "progress_hooks": [hook],
         "match_filter": match_filter,
-        "cachedir": False,
         "trim_file_name": 90,
-        "writethumbnail": False,
-    }
-    try:
-        from yt_dlp.networking.impersonate import ImpersonateTarget
-        opts["impersonate"] = ImpersonateTarget.from_str("chrome")
-    except Exception:
-        pass
+    })
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -166,11 +180,10 @@ def run_job(job_id: str, url: str):
             title = info.get("title") or info.get("description") or "video"
             duration = info.get("duration") or 0
             thumb = info.get("thumbnail")
-            ext = info.get("ext") or "mp4"
 
         files = [p for p in outdir.iterdir() if p.is_file() and not p.name.endswith(".part")]
         mp4 = [p for p in files if p.suffix.lower() in (".mp4", ".m4v")]
-        chosen = (mp4 or files)
+        chosen = mp4 or files
         if not chosen:
             raise RuntimeError("no output file")
         path = max(chosen, key=lambda p: p.stat().st_size)
@@ -180,16 +193,10 @@ def run_job(job_id: str, url: str):
             raise RuntimeError("max-filesize: file is larger than max")
 
         job.update(
-            state="done",
-            progress=100,
-            stage="done",
-            file=str(path),
-            size=size,
-            duration=int(duration or 0),
-            title=clean_name(title),
-            filename=f"{clean_name(title)}.mp4",
-            thumb=thumb,
-            ext=path.suffix.lstrip("."),
+            state="done", progress=100, stage="done",
+            file=str(path), size=size, duration=int(duration or 0),
+            title=clean_name(title), filename=f"{clean_name(title)}.mp4",
+            thumb=thumb, height=int(info.get("height") or 0),
         )
     except DownloadError as e:
         title_ar, hint_ar = human_error(str(e))
@@ -240,11 +247,13 @@ def index():
 
 @app.get("/healthz")
 def healthz():
-    return jsonify(ok=True, version="1.0")
+    return jsonify(ok=True, version="1.1")
 
 
-@app.post("/api/fetch")
-def api_fetch():
+@app.post("/api/probe")
+def api_probe():
+    import yt_dlp
+
     data = request.get_json(silent=True) or {}
     url = (data.get("url") or "").strip()
     if not url:
@@ -254,14 +263,73 @@ def api_fetch():
                        hint="المدعوم: يوتيوب، تيك توك، إكس (تويتر)، فيسبوك، إنستجرام."), 400
     ip = (request.headers.get("x-forwarded-for") or request.remote_addr or "?").split(",")[0].strip()
     if not rate_ok(ip):
-        return jsonify(error="كترت الطلبات شوية",
-                       hint="استنى دقيقتين وجرّب تاني."), 429
+        return jsonify(error="كترت الطلبات شوية", hint="استنى دقيقتين وجرّب تاني."), 429
+
+    try:
+        with yt_dlp.YoutubeDL(base_opts()) as ydl:
+            info = ydl.extract_info(url, download=False)
+            if info and "entries" in info:
+                entries = [e for e in info["entries"] if e]
+                info = entries[0] if entries else info
+    except Exception as e:  # noqa: BLE001
+        title_ar, hint_ar = human_error(str(e))
+        return jsonify(error=title_ar, hint=hint_ar, detail=str(e)[:400]), 200
+
+    duration = int(info.get("duration") or 0)
+    if duration > MAX_DURATION:
+        return jsonify(error="الفيديو طويل أوي",
+                       hint="الحد الأقصى 20 دقيقة. جرّب فيديو أقصر."), 200
+
+    heights = set()
+    for f in info.get("formats") or []:
+        h = f.get("height")
+        vcodec = (f.get("vcodec") or "none")
+        if h and vcodec != "none" and h <= MAX_HEIGHT:
+            heights.add(int(h))
+    # keep the largest few distinct steps
+    hs = sorted(heights, reverse=True)
+    steps, seen = [], set()
+    for h in hs:
+        band = h // 120
+        if band in seen:
+            continue
+        seen.add(band)
+        steps.append(h)
+    steps = steps[:4]
+
+    return jsonify(
+        ok=True, title=clean_name(info.get("title") or "video"),
+        duration=duration, thumb=info.get("thumbnail"),
+        heights=steps, best=steps[0] if steps else MAX_HEIGHT,
+        extractor=(info.get("extractor_key") or ""),
+    )
+
+
+@app.post("/api/fetch")
+def api_fetch():
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+    height = data.get("height")
+    if not url:
+        return jsonify(error="حط رابط الفيديو الأول", hint=""), 400
+    if not host_ok(url):
+        return jsonify(error="الرابط مش مدعوم",
+                       hint="المدعوم: يوتيوب، تيك توك، إكس (تويتر)، فيسبوك، إنستجرام."), 400
+    ip = (request.headers.get("x-forwarded-for") or request.remote_addr or "?").split(",")[0].strip()
+    if not rate_ok(ip):
+        return jsonify(error="كترت الطلبات شوية", hint="استنى دقيقتين وجرّب تاني."), 429
+    try:
+        height = int(height) if height else None
+    except Exception:
+        height = None
+    if height and height > MAX_HEIGHT:
+        height = MAX_HEIGHT
 
     jid = uuid.uuid4().hex[:12]
     with JOBS_LOCK:
         JOBS[jid] = {"id": jid, "url": url, "state": "working", "stage": "extracting",
                      "progress": 1, "created_at": time.time()}
-    threading.Thread(target=run_job, args=(jid, url), daemon=True).start()
+    threading.Thread(target=run_job, args=(jid, url, height), daemon=True).start()
     return jsonify(job_id=jid)
 
 
@@ -271,7 +339,8 @@ def api_job(jid):
     if not job:
         return jsonify(error="الطلب انتهى", hint="جرّب تحمّل الرابط تاني."), 404
     out = {k: job.get(k) for k in
-           ("state", "stage", "progress", "title", "size", "duration", "thumb", "error", "hint")}
+           ("state", "stage", "progress", "title", "size", "duration", "thumb",
+            "error", "hint", "height")}
     out["id"] = jid
     return jsonify(out)
 
