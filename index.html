@@ -249,7 +249,7 @@
 
       <button class="cta" type="submit" id="go">
         <svg><use href="#i-dl"/></svg>
-        <span>حمّل الفيديو</span>
+        <span>تحميل من اي مكان</span>
       </button>
       <p class="hint" id="hint">الصق الرابط واضغط الزرار، والباقي علينا</p>
     </form>
@@ -272,10 +272,6 @@
     <div class="feat">
       <div class="fi"><svg><use href="#i-gift"/></svg></div>
       <div><b>مجاني بالكامل</b><span>بدون اشتراك، بدون تسجيل، بدون بطاقة</span></div>
-    </div>
-    <div class="feat">
-      <div class="fi"><svg><use href="#i-phone"/></svg></div>
-      <div><b>متعمول للموبايل</b><span>الملف بيتحفظ في التنزيلات أو معرض الصور</span></div>
     </div>
   </div>
 
@@ -336,7 +332,7 @@
 
   function setBusy(b){
     go.disabled = b;
-    go.querySelector('span').textContent = b ? 'بنجهّز…' : 'حمّل الفيديو';
+    go.querySelector('span').textContent = b ? 'بنجهّز…' : 'تحميل من اي مكان';
   }
 
   /* ---------------- history ---------------- */
@@ -544,7 +540,7 @@
   pasteBtn.addEventListener('click', function () {
     if (navigator.clipboard && navigator.clipboard.readText) {
       navigator.clipboard.readText().then(function (t) {
-        if (t) { input.value = t.trim(); hint.textContent = 'دوس «حمّل الفيديو»'; }
+        if (t) { input.value = t.trim(); hint.textContent = 'دوس «تحميل من اي مكان»'; }
         else { input.focus(); }
       }).catch(function () { input.focus(); });
     } else { input.focus(); }
