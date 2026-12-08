@@ -73,14 +73,15 @@ def human_error(msg: str):
     if ("login required" in m or "requires authentication" in m or "log in" in m
             or "rate-limit" in m or "rate limit" in m or "checkpoint" in m
             or "cookies" in m or "private" in m or "not available in your" in m):
-        return ("الفيديو محتاج تسجيل دخول",
-                "الفيديو ده من حساب خاص، أو المنصة طالبة تسجيل دخول. جرّب فيديو عام (Public).")
+        return ("الفيديو خاص أو مش متاح",
+                "مش بنقدر نحمّل الفيديو ده هنا. جرّب فيديو عام بدله.")
     if "unsupported url" in m or "no suitable extractor" in m:
         return ("الرابط مش مدعوم",
                 "المدعوم حاليًا: يوتيوب، تيك توك، إكس (تويتر)، فيسبوك، إنستجرام.")
     if ("video unavailable" in m or "has been removed" in m or "does not exist" in m
             or "deleted" in m or "404" in m or "no video" in m):
-        return ("الفيديو مش متاح", "يمكن اتحذف، أو اتحجب، أو الرابط مش مظبوط.")
+        return ("الفيديو مش متاح",
+                "مش بنقدر نحمّله هنا: يمكن اتحذف، أو اتحجب، أو الرابط مش مظبوط.")
     if "max-filesize" in m or "larger than max" in m or "file is larger" in m:
         return ("الفيديو كبير أوي", "الحد الأقصى 200 ميجا. جرّب جودة أقل أو فيديو أقصر.")
     if "duration" in m and "long" in m:
