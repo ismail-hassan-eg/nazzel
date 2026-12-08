@@ -358,6 +358,19 @@ def api_file(jid):
                      conditional=True)
 
 
+APK_FILE = APP_DIR / "nazzel.apk"
+
+
+@app.get("/nazzel.apk")
+def android_apk():
+    if not APK_FILE.exists():
+        abort(404)
+    return send_file(APK_FILE,
+                     mimetype="application/vnd.android.package-archive",
+                     as_attachment=True, download_name="nazzel.apk",
+                     conditional=True)
+
+
 @app.errorhandler(404)
 def nf(_e):
     return jsonify(error="مش موجود", hint=""), 404
